@@ -4,18 +4,20 @@ using System;
 using NodoraEngine;
 
 var ruleset = Nodora.Compile(@"
+    signal Greet(name)
+
     rule AdultCheck {
         out is_adult = input.age >= 18
+        emit Greet(input.name)
     }
 ");
 
 using var evaluator = ruleset.CreateEvaluator();
-var result = evaluator.Evaluate("AdultCheck", new { age = 21 });
+var result = evaluator.Evaluate("AdultCheck", new { age = 21, name = "Alice" });
 
 Console.WriteLine($"is_adult = {result.Outputs["is_adult"]}");
 
-// Signals emitted by a rule are returned in the result.
-foreach (var signal in result.EmittedSignals)
-{
-    Console.WriteLine($"{signal.Name}({string.Join(", ", signal.Args)})");
-}
+// Subscribe listeners to specific signals instead of switching over each one
+var signals = new SignalDispatcher();
+signals.On("Greet", s => Console.WriteLine($"Greetings, {s.Arg<string>(0)}!"));
+signals.Dispatch(result);

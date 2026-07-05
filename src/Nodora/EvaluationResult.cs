@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -29,5 +30,25 @@ namespace NodoraEngine
         /// <summary>The positional arguments passed to <c>emit</c>.</summary>
         [JsonPropertyName("args")]
         public List<JsonElement> Args { get; set; } = new List<JsonElement>();
+
+        /// <summary>
+        /// Deserializes the positional argument at <paramref name="index"/> to
+        /// <typeparamref name="T"/>, so handlers can read signal arguments without
+        /// touching <see cref="JsonElement"/> directly.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// If <paramref name="index"/> is not a valid argument position.
+        /// </exception>
+        public T Arg<T>(int index)
+        {
+            if (index < 0 || index >= Args.Count)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(index),
+                    "signal '" + Name + "' has " + Args.Count + " argument(s)");
+            }
+
+            return Args[index].Deserialize<T>();
+        }
     }
 }

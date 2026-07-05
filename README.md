@@ -49,7 +49,8 @@ Console.WriteLine(result.Outputs["is_adult"].GetBoolean()); // True
 `JsonElement` values you read with the usual accessors
 (`GetBoolean()`, `GetInt32()`, `GetString()`, …).
 
-Signals emitted by a rule are returned in the result:
+Signals emitted by a rule are returned in the result. You can read the raw list
+directly:
 
 ```csharp
 foreach (var signal in result.EmittedSignals)
@@ -57,6 +58,26 @@ foreach (var signal in result.EmittedSignals)
     Console.WriteLine($"{signal.Name}({string.Join(", ", signal.Args)})");
 }
 ```
+
+Or subscribe listeners to specific signals with a `SignalDispatcher`, so you
+don't have to switch over each signal by name:
+
+```csharp
+var signals = new SignalDispatcher();
+signals.On("Greet", s => Console.WriteLine($"Greetings, {s.Arg<string>(0)}!"));
+signals.OnAny(s => logger.Debug($"signal {s.Name}"));  // catch-all
+
+var result = evaluator.Evaluate("AdultCheck", new { age = 21, name = "Alice" });
+signals.Dispatch(result);
+```
+
+`On` and `OnAny` return an `IDisposable` you can dispose to unsubscribe.
+`Arg<T>(index)` deserializes a positional argument to the type you expect.
+
+Dispatch is synchronous: the decision (rule outputs) is already returned before
+you dispatch, so keep handlers fast. For a slow or best-effort effect such as
+sending an email, have the handler hand the work off to a queue or outbox and
+return, rather than blocking in the handler.
 
 A precompiled ruleset (e.g. the output of `nodora compile`) can be loaded
 without recompiling the source:
@@ -71,16 +92,17 @@ inputs.
 
 ## API
 
-| Member                                              | Purpose                                    |
-| --------------------------------------------------- | ------------------------------------------ |
-| `Nodora.Compile(source)`                            | Compile Nodora source to a ruleset.        |
-| `Nodora.FromJson(json)`                             | Load a precompiled ruleset.                |
-| `Ruleset.ToJson()`                                  | Serialize the ruleset back to JSON.        |
-| `Ruleset.CreateEvaluator()`                         | Build a reusable evaluator.                |
-| `Evaluator.Evaluate(rule, input)`                   | Run a rule against any serializable input. |
-| `Evaluator.EvaluateJson(rule, json)`               | Run a rule against a raw JSON input.       |
-| `EvaluationResult { Outputs, EmittedSignals }`      | Named outputs and emitted signals.         |
-| `NodoraException`                                   | Thrown on compile/evaluation errors.       |
+| Member                                         | Purpose                                    |
+| ---------------------------------------------- | ------------------------------------------ |
+| `Nodora.Compile(source)`                       | Compile Nodora source to a ruleset.        |
+| `Nodora.FromJson(json)`                        | Load a precompiled ruleset.                |
+| `Ruleset.ToJson()`                             | Serialize the ruleset back to JSON.        |
+| `Ruleset.CreateEvaluator()`                    | Build a reusable evaluator.                |
+| `Evaluator.Evaluate(rule, input)`              | Run a rule against any serializable input. |
+| `Evaluator.EvaluateJson(rule, json)`           | Run a rule against a raw JSON input.       |
+| `EvaluationResult { Outputs, EmittedSignals }` | Named outputs and emitted signals.         |
+| `SignalDispatcher`                             | Route emitted signals to named listeners.  |
+| `NodoraException`                              | Thrown on compile/evaluation errors.       |
 
 ## Development
 
