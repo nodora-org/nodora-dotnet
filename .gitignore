@@ -1,0 +1,15 @@
+# .NET build output
+bin/
+obj/
+dist/
+
+# Native engine artifacts (built per platform by build/build-native.* or CI)
+runtimes/
+
+# IDE
+.vs/
+.idea/
+*.user
+
+# Go bridge build leftovers
+bridge/*.h

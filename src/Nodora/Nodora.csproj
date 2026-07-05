@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <Nullable>disable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- XML doc warnings shouldn't fail the build -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <!-- NuGet package metadata -->
+  <PropertyGroup>
+    <PackageId>Nodora</PackageId>
+    <Version>0.2.2</Version>
+    <Authors>Nodora</Authors>
+    <Description>.NET bindings for the Nodora rule engine.</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://nodora.org</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/nodora-org/nodora-dotnet</RepositoryUrl>
+    <PackageTags>nodora;rules;rule-engine;ffi;interop</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Text.Json" Version="6.0.10" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="\" Condition="Exists('../../README.md')" />
+  </ItemGroup>
+
+  <!--
+    Bundle the platform-native engine libraries into the NuGet package under
+    runtimes/<rid>/native so the .NET loader resolves them automatically at run
+    time. They are produced by build/build-native.* (or CI) into the repo's
+    runtimes/ folder before packing.
+  -->
+  <ItemGroup>
+    <None Include="../../runtimes/**/native/*">
+      <Pack>true</Pack>
+      <PackagePath>runtimes/%(RecursiveDir)</PackagePath>
+    </None>
+  </ItemGroup>
+
+</Project>

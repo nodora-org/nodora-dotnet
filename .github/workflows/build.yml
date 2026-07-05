@@ -1,0 +1,132 @@
+name: build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GO_VERSION: "1.24.4"
+  DOTNET_VERSION: "8.0.x"
+
+jobs:
+  native:
+    name: native ${{ matrix.rid }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            os: ubuntu-22.04
+            goarch: amd64
+            shell: bash
+          - rid: linux-arm64
+            os: ubuntu-22.04-arm
+            goarch: arm64
+            shell: bash
+          - rid: osx-x64
+            os: macos-14
+            goarch: amd64
+            cc: "clang -arch x86_64"
+            shell: bash
+          - rid: osx-arm64
+            os: macos-14
+            goarch: arm64
+            shell: bash
+          - rid: win-x64
+            os: windows-latest
+            goarch: amd64
+            shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - name: Build native engine (unix)
+        if: matrix.shell == 'bash'
+        env:
+          GOARCH: ${{ matrix.goarch }}
+          CC: ${{ matrix.cc }}
+        run: bash build/build-native.sh
+
+      - name: Build native engine (windows)
+        if: matrix.shell == 'pwsh'
+        run: pwsh build/build-native.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtimes-${{ matrix.rid }}
+          path: runtimes/${{ matrix.rid }}/native/*
+          if-no-files-found: error
+
+  pack:
+    name: pack nupkg
+    needs: native
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Download native artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Assemble runtimes/
+        run: |
+          set -eux
+          for dir in artifacts/runtimes-*; do
+            rid="${dir#artifacts/runtimes-}"
+            mkdir -p "runtimes/$rid/native"
+            cp "$dir"/* "runtimes/$rid/native/"
+          done
+          find runtimes -type f
+
+      - name: Pack
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            # Tag drives the package version so the nupkg and the tag can't diverge.
+            dotnet pack src/Nodora/Nodora.csproj -c Release -o dist -p:Version="${GITHUB_REF_NAME#v}"
+          else
+            dotnet pack src/Nodora/Nodora.csproj -c Release -o dist
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nupkg
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          fail_on_unmatched_files: true
+
+      - name: Authenticate to NuGet.org (trusted publishing)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: nodora
+
+      - name: Push to NuGet.org
+        if: startsWith(github.ref, 'refs/tags/')
+        run: >-
+          dotnet nuget push "dist/*.nupkg"
+          --api-key ${{ steps.login.outputs.NUGET_API_KEY }}
+          --source https://api.nuget.org/v3/index.json
+          --skip-duplicate

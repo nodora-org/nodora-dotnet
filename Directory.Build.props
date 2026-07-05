@@ -1,0 +1,21 @@
+<Project>
+
+  <PropertyGroup>
+    <RepoRoot>$(MSBuildThisFileDirectory)</RepoRoot>
+  </PropertyGroup>
+
+  <!--
+    Projects that produce a runnable output (tests, examples) opt in by setting
+    <CopyNodoraNative>true</CopyNodoraNative>. The host probes the application
+    base directory for P/Invoke libraries, so the native engine is copied flat
+    next to the executable.
+  -->
+  <ItemGroup Condition="'$(CopyNodoraNative)' == 'true'">
+    <None Include="$(RepoRoot)runtimes/**/native/*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>%(Filename)%(Extension)</Link>
+      <Visible>false</Visible>
+    </None>
+  </ItemGroup>
+
+</Project>
