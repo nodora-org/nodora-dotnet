@@ -44,7 +44,9 @@ trap 'rm -rf "$work"' EXIT
   cd "$work"
   go mod init nodora-native-build >/dev/null
   go get "nodora.org/nodora/bridge@${NODORA_VERSION}" >/dev/null
-  CGO_ENABLED=1 go build -buildmode=c-shared -o "$out_dir/$libname" nodora.org/nodora/bridge
+  CGO_ENABLED=1 go build -buildmode=c-shared \
+    -ldflags "-X nodora.org/nodora.Version=${NODORA_VERSION}" \
+    -o "$out_dir/$libname" nodora.org/nodora/bridge
 )
 
 # The generated C header is not needed by the .NET binding.

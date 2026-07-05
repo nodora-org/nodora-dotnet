@@ -45,7 +45,9 @@ try {
     & go get "nodora.org/nodora/bridge@$nodoraVersion" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "go get failed" }
     $env:CGO_ENABLED = "1"
-    & go build -buildmode=c-shared -o (Join-Path $outDir $libname) nodora.org/nodora/bridge
+    & go build -buildmode=c-shared `
+        -ldflags "-X nodora.org/nodora.Version=$nodoraVersion" `
+        -o (Join-Path $outDir $libname) nodora.org/nodora/bridge
     if ($LASTEXITCODE -ne 0) { throw "go build failed" }
 }
 finally {

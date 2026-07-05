@@ -13,7 +13,7 @@
   <!-- NuGet package metadata -->
   <PropertyGroup>
     <PackageId>Nodora</PackageId>
-    <Version>0.2.2</Version>
+    <Version>0.2.3</Version>
     <Authors>Nodora</Authors>
     <Description>.NET bindings for the Nodora rule engine.</Description>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
