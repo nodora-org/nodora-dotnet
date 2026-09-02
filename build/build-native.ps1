@@ -10,7 +10,7 @@
 # gcc that ships with TDM-GCC or MSYS2 on Windows).
 $ErrorActionPreference = "Stop"
 
-$nodoraVersion = if ($env:NODORA_VERSION) { $env:NODORA_VERSION } else { "v0.2.2" }
+$nodoraVersion = if ($env:NODORA_VERSION) { $env:NODORA_VERSION } else { "v0.2.3" }
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $rootDir = Resolve-Path (Join-Path $scriptDir "..")
@@ -46,7 +46,6 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "go get failed" }
     $env:CGO_ENABLED = "1"
     & go build -buildmode=c-shared `
-        -ldflags "-X nodora.org/nodora.Version=$nodoraVersion" `
         -o (Join-Path $outDir $libname) nodora.org/nodora/bridge
     if ($LASTEXITCODE -ne 0) { throw "go build failed" }
 }

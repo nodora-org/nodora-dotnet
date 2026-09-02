@@ -10,7 +10,7 @@
 # Requires Go 1.24+ with cgo enabled (a working C toolchain).
 set -euo pipefail
 
-NODORA_VERSION="${NODORA_VERSION:-v0.2.2}"
+NODORA_VERSION="${NODORA_VERSION:-v0.2.3}"
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root_dir="$(cd "$script_dir/.." && pwd)"
@@ -45,7 +45,6 @@ trap 'rm -rf "$work"' EXIT
   go mod init nodora-native-build >/dev/null
   go get "nodora.org/nodora/bridge@${NODORA_VERSION}" >/dev/null
   CGO_ENABLED=1 go build -buildmode=c-shared \
-    -ldflags "-X nodora.org/nodora.Version=${NODORA_VERSION}" \
     -o "$out_dir/$libname" nodora.org/nodora/bridge
 )
 
