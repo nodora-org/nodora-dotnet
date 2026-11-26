@@ -29,12 +29,12 @@ jobs:
             goarch: arm64
             shell: bash
           - rid: osx-x64
-            os: macos-14
+            os: macos-15
             goarch: amd64
             cc: "clang -arch x86_64"
             shell: bash
           - rid: osx-arm64
-            os: macos-14
+            os: macos-15
             goarch: arm64
             shell: bash
           - rid: win-x64

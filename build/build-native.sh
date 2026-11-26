@@ -10,7 +10,7 @@
 # Requires Go 1.24+ with cgo enabled (a working C toolchain).
 set -euo pipefail
 
-NODORA_VERSION="${NODORA_VERSION:-v0.2.3}"
+NODORA_VERSION="${NODORA_VERSION:-v0.3.0}"
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root_dir="$(cd "$script_dir/.." && pwd)"
