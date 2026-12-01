@@ -116,6 +116,10 @@ make test      # build the engine, then run the test suite
 make example   # run the example
 ```
 
+On Linux the engine is wrapped by `native/linux_signals.c`, which keeps the Go and
+.NET runtimes from crashing each other during garbage collection. Building it
+also needs `objcopy` (binutils).
+
 On Windows, `make native` runs `build/build-native.ps1`; you can also run that
 script directly. It requires a MinGW-w64 `gcc` on `PATH` for cgo.
 

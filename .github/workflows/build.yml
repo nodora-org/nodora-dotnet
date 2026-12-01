@@ -59,6 +59,15 @@ jobs:
         if: matrix.shell == 'pwsh'
         run: pwsh build/build-native.ps1
 
+      - uses: actions/setup-dotnet@v4
+        if: startsWith(matrix.rid, 'linux')
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Test
+        if: startsWith(matrix.rid, 'linux')
+        run: dotnet test tests/Nodora.Tests/Nodora.Tests.csproj
+
       - uses: actions/upload-artifact@v4
         with:
           name: runtimes-${{ matrix.rid }}

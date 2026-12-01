@@ -7,7 +7,7 @@
 # and is built at the pinned version below, so it can never drift from the
 # engine it wraps. Override the pin with the NODORA_VERSION env var.
 #
-# Requires Go 1.24+ with cgo enabled (a working C toolchain).
+# Requires Go 1.24+ with cgo enabled (a working C toolchain, and objcopy on Linux).
 set -euo pipefail
 
 NODORA_VERSION="${NODORA_VERSION:-v0.3.0}"
@@ -44,8 +44,33 @@ trap 'rm -rf "$work"' EXIT
   cd "$work"
   go mod init nodora-native-build >/dev/null
   go get "nodora.org/nodora/bridge@${NODORA_VERSION}" >/dev/null
-  CGO_ENABLED=1 go build -buildmode=c-shared \
-    -o "$out_dir/$libname" nodora.org/nodora/bridge
+
+  if [ "$goos" != linux ]; then
+    CGO_ENABLED=1 go build -buildmode=c-shared \
+      -o "$out_dir/$libname" nodora.org/nodora/bridge
+    exit
+  fi
+
+  # On Linux the engine is wrapped by native/linux_signals.c, see there for why.
+  # Its functions are renamed so that the wrappers can take their names.
+  CGO_ENABLED=1 go build -buildmode=c-archive \
+    -o libnodora.a nodora.org/nodora/bridge
+
+  functions="NodoraCompile NodoraNewEvaluator NodoraEvaluate NodoraDestroyEvaluator NodoraFree"
+  renames=()
+  for f in $functions; do
+    renames+=(--redefine-sym "$f=go_$f")
+  done
+  "${OBJCOPY:-objcopy}" "${renames[@]}" libnodora.a
+
+  # Export the wrappers only. nodelete: the Go runtime cannot be unloaded.
+  echo "{ global: ${functions// /; }; local: *; };" > exports.map
+
+  # CC may hold a command with arguments
+  $(go env CC) -O2 -Wall -Werror -fPIC -shared \
+    -o "$out_dir/$libname" "$root_dir/native/linux_signals.c" libnodora.a \
+    -Wl,--version-script=exports.map -Wl,-Bsymbolic -Wl,-z,nodelete \
+    -Wl,-z,relro -Wl,-z,defs -Wl,--strip-debug -lpthread -lresolv
 )
 
 # The generated C header is not needed by the .NET binding.
