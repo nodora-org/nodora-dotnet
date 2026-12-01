@@ -25,9 +25,9 @@ case "$goarch" in
 esac
 
 case "$goos" in
-  windows) rid="win-$rid_arch";  libname="nodora.dll" ;;
-  linux)   rid="linux-$rid_arch"; libname="libnodora.so" ;;
-  darwin)  rid="osx-$rid_arch";  libname="libnodora.dylib" ;;
+  windows) rid="win-$rid_arch";  libname="nodora_native.dll" ;;
+  linux)   rid="linux-$rid_arch"; libname="libnodora_native.so" ;;
+  darwin)  rid="osx-$rid_arch";  libname="libnodora_native.dylib" ;;
   *) echo "unsupported GOOS: $goos" >&2; exit 1 ;;
 esac
 

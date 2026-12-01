@@ -11,14 +11,14 @@ namespace NodoraEngine
     /// The native library is built from the core module's
     /// <c>nodora.org/nodora/bridge</c> package with
     /// <c>go build -buildmode=c-shared</c> and shipped per platform as
-    /// <c>nodora.dll</c> (Windows), <c>libnodora.so</c> (Linux) and
-    /// <c>libnodora.dylib</c> (macOS). On .NET Core / .NET 5+ the loader maps
-    /// the bare name <c>"nodora"</c> to those file names automatically and
-    /// resolves them from the package's <c>runtimes/&lt;rid&gt;/native</c> folder.
+    /// <c>nodora_native.dll</c> (Windows), <c>libnodora_native.so</c> (Linux) and
+    /// <c>libnodora_native.dylib</c> (macOS). On .NET Core / .NET 5+ the loader
+    /// maps the bare name to those file names automatically and resolves them from
+    /// the package's <c>runtimes/&lt;rid&gt;/native</c> folder.
     /// </remarks>
     internal static class NativeMethods
     {
-        private const string Lib = "nodora";
+        private const string Lib = "nodora_native";
 
         // All input strings are passed as null-terminated UTF-8 byte buffers so
         // the binding behaves identically on .NET Framework, Mono and modern

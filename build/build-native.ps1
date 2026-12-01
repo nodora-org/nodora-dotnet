@@ -25,9 +25,9 @@ switch ($goarch) {
 }
 
 switch ($goos) {
-    "windows" { $rid = "win-$ridArch";   $libname = "nodora.dll" }
-    "linux"   { $rid = "linux-$ridArch"; $libname = "libnodora.so" }
-    "darwin"  { $rid = "osx-$ridArch";   $libname = "libnodora.dylib" }
+    "windows" { $rid = "win-$ridArch";   $libname = "nodora_native.dll" }
+    "linux"   { $rid = "linux-$ridArch"; $libname = "libnodora_native.so" }
+    "darwin"  { $rid = "osx-$ridArch";   $libname = "libnodora_native.dylib" }
     default   { throw "unsupported GOOS: $goos" }
 }
 
