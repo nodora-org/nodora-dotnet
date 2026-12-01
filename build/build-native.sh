@@ -10,7 +10,7 @@
 # Requires Go 1.24+ with cgo enabled (a working C toolchain, and objcopy on Linux).
 set -euo pipefail
 
-NODORA_VERSION="${NODORA_VERSION:-v0.3.0}"
+NODORA_VERSION="${NODORA_VERSION:-v0.4.0}"
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root_dir="$(cd "$script_dir/.." && pwd)"
@@ -56,7 +56,9 @@ trap 'rm -rf "$work"' EXIT
   CGO_ENABLED=1 go build -buildmode=c-archive \
     -o libnodora.a nodora.org/nodora/bridge
 
-  functions="NodoraCompile NodoraNewEvaluator NodoraEvaluate NodoraDestroyEvaluator NodoraFree"
+  functions="NodoraNewEngine NodoraDestroyEngine NodoraEngineRegisterFunction"
+  functions+=" NodoraEngineCompile NodoraEngineNewEvaluator NodoraEvaluate"
+  functions+=" NodoraDestroyEvaluator NodoraAlloc NodoraFree"
   renames=()
   for f in $functions; do
     renames+=(--redefine-sym "$f=go_$f")

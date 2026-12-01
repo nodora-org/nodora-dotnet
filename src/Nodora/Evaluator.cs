@@ -10,16 +10,20 @@ namespace NodoraEngine
     /// <remarks>
     /// The evaluator holds a handle into the native engine. Always dispose it
     /// (or wrap it in a <c>using</c> statement) so the native resources are
-    /// released.
+    /// released. Evaluators are thread-safe, and keep working after their engine
+    /// is disposed.
     /// </remarks>
     public sealed class Evaluator : IDisposable
     {
-        private long _id;
-        private bool _disposed;
+        private readonly NativeHandle _handle;
 
-        internal Evaluator(long id)
+        // Keeps the functions alive, even if the engine is gone.
+        private readonly FunctionTable _functions;
+
+        internal Evaluator(FunctionTable functions, long id)
         {
-            _id = id;
+            _functions = functions;
+            _handle = new NativeHandle(id, NativeMethods.NodoraDestroyEvaluator);
         }
 
         /// <summary>
@@ -50,21 +54,27 @@ namespace NodoraEngine
         /// Evaluates <paramref name="rule"/> against an input supplied as a raw
         /// JSON string.
         /// </summary>
+        /// <exception cref="NodoraException">
+        /// The evaluation fails. If a custom function threw an exception, it is the
+        /// <see cref="Exception.InnerException"/>.
+        /// </exception>
         public EvaluationResult EvaluateJson(string rule, string inputJson)
         {
             if (rule == null)
             {
                 throw new ArgumentNullException(nameof(rule));
             }
-            if (_disposed)
-            {
-                throw new ObjectDisposedException(nameof(Evaluator));
-            }
 
             byte[] ruleC = NativeMethods.ToCString(rule);
             byte[] inputC = NativeMethods.ToCString(inputJson ?? "{}");
 
-            JsonElement data = Engine.Call(() => NativeMethods.NodoraEvaluate(_id, ruleC, inputC));
+            JsonElement data;
+            using (_handle.Use(nameof(Evaluator), out long id))
+            {
+                data = FunctionTable.WithFailures(
+                    () => Bridge.Call(() => NativeMethods.NodoraEvaluate(id, ruleC, inputC)));
+            }
+            GC.KeepAlive(_functions);
 
             try
             {
@@ -77,25 +87,12 @@ namespace NodoraEngine
             }
         }
 
+        /// <summary>
+        /// Releases the native handle, once evaluations in progress have finished.
+        /// </summary>
         public void Dispose()
         {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _disposed = true;
-            NativeMethods.NodoraDestroyEvaluator(_id);
-            GC.SuppressFinalize(this);
-        }
-
-        ~Evaluator()
-        {
-            // Release the native handle even if Dispose was not called.
-            if (!_disposed)
-            {
-                NativeMethods.NodoraDestroyEvaluator(_id);
-            }
+            _handle.Dispose();
         }
     }
 }

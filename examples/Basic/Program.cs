@@ -3,7 +3,8 @@
 using System;
 using NodoraEngine;
 
-var ruleset = Nodora.Compile(@"
+using var engine = new Engine();
+var ruleset = engine.Compile(@"
     signal Greet(name)
 
     rule AdultCheck {
@@ -12,7 +13,7 @@ var ruleset = Nodora.Compile(@"
     }
 ");
 
-using var evaluator = ruleset.CreateEvaluator();
+using var evaluator = engine.CreateEvaluator(ruleset);
 var result = evaluator.Evaluate("AdultCheck", new { age = 21, name = "Alice" });
 
 Console.WriteLine($"is_adult = {result.Outputs["is_adult"]}");

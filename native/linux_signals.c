@@ -11,6 +11,10 @@
 // .NET thread runs Go code. The thread does not need to be suspended meanwhile,
 // as it is in native code; a signal that does arrive is delivered on return.
 //
+// Host functions are .NET code again, which must be suspendable: the signal is
+// unblocked while one runs. cgo calls them on the stack of the thread, not on a
+// goroutine stack, so there is room for the handler.
+//
 // https://github.com/golang/go/issues/78883
 // https://github.com/dotnet/runtime/issues/127320
 #define _GNU_SOURCE
@@ -19,8 +23,13 @@
 #include <stdlib.h>
 #include <time.h>
 
-char *go_NodoraCompile(char *src);
-char *go_NodoraNewEvaluator(char *ruleset_json);
+typedef char *(*host_fn)(long long fn_id, const char *args);
+
+long long go_NodoraNewEngine(void);
+void go_NodoraDestroyEngine(long long engine);
+char *go_NodoraEngineRegisterFunction(long long engine, char *spec_json, long long fn_id, host_fn cb);
+char *go_NodoraEngineCompile(long long engine, char *src);
+char *go_NodoraEngineNewEvaluator(long long engine, char *ruleset_json);
 char *go_NodoraEvaluate(long long id, char *rule, char *input_json);
 void go_NodoraDestroyEvaluator(long long id);
 void go_NodoraFree(char *p);
@@ -72,16 +81,74 @@ static void leave_go(const sigset_t *old) {
 	pthread_sigmask(SIG_SETMASK, old, NULL);
 }
 
-EXPORT char *NodoraCompile(char *src) {
+// The engine only knows call_host, which finds the actual callback by the slot in
+// the upper bits of the function id. The binding has a single callback, but may be
+// loaded several times, into different AssemblyLoadContexts.
+#define SLOT_SHIFT 56
+#define SLOT_COUNT 64
+#define FN_ID_MASK ((1LL << SLOT_SHIFT) - 1)
+
+static host_fn callbacks[SLOT_COUNT];
+static pthread_mutex_t callbacks_lock = PTHREAD_MUTEX_INITIALIZER;
+
+// Returns the slot of cb, or -1 if there are too many.
+static int callback_slot(host_fn cb) {
+	int slot = -1;
+	pthread_mutex_lock(&callbacks_lock);
+	for (int i = 0; i < SLOT_COUNT && slot < 0; i++) {
+		if (callbacks[i] == NULL) callbacks[i] = cb;
+		if (callbacks[i] == cb) slot = i;
+	}
+	pthread_mutex_unlock(&callbacks_lock);
+	return slot;
+}
+
+static char *call_host(long long fn_id, const char *args) {
+	// set before the function was registered, and never changed
+	host_fn cb = callbacks[fn_id >> SLOT_SHIFT];
+	sigset_t set, old;
+	sigemptyset(&set);
+	sigaddset(&set, SIGRTMIN);
+	pthread_sigmask(SIG_UNBLOCK, &set, &old);
+	char *result = cb(fn_id & FN_ID_MASK, args);
+	pthread_sigmask(SIG_SETMASK, &old, NULL);
+	return result;
+}
+
+EXPORT long long NodoraNewEngine(void) {
 	sigset_t old = enter_go();
-	char *result = go_NodoraCompile(src);
+	long long result = go_NodoraNewEngine();
 	leave_go(&old);
 	return result;
 }
 
-EXPORT char *NodoraNewEvaluator(char *ruleset_json) {
+EXPORT void NodoraDestroyEngine(long long engine) {
 	sigset_t old = enter_go();
-	char *result = go_NodoraNewEvaluator(ruleset_json);
+	go_NodoraDestroyEngine(engine);
+	leave_go(&old);
+}
+
+EXPORT char *NodoraEngineRegisterFunction(long long engine, char *spec_json, long long fn_id, host_fn cb) {
+	int slot = cb == NULL ? -1 : callback_slot(cb);
+	if (slot < 0 || (fn_id & ~FN_ID_MASK) != 0) return NULL;
+	fn_id |= (long long)slot << SLOT_SHIFT;
+
+	sigset_t old = enter_go();
+	char *result = go_NodoraEngineRegisterFunction(engine, spec_json, fn_id, call_host);
+	leave_go(&old);
+	return result;
+}
+
+EXPORT char *NodoraEngineCompile(long long engine, char *src) {
+	sigset_t old = enter_go();
+	char *result = go_NodoraEngineCompile(engine, src);
+	leave_go(&old);
+	return result;
+}
+
+EXPORT char *NodoraEngineNewEvaluator(long long engine, char *ruleset_json) {
+	sigset_t old = enter_go();
+	char *result = go_NodoraEngineNewEvaluator(engine, ruleset_json);
 	leave_go(&old);
 	return result;
 }
@@ -100,6 +167,10 @@ EXPORT void NodoraDestroyEvaluator(long long id) {
 }
 
 // results are allocated with malloc, so there is no need to enter Go
+EXPORT void *NodoraAlloc(long long size) {
+	return size <= 0 ? NULL : malloc((size_t)size);
+}
+
 EXPORT void NodoraFree(char *p) {
 	free(p);
 }

@@ -29,9 +29,8 @@ jobs:
             goarch: arm64
             shell: bash
           - rid: osx-x64
-            os: macos-15
+            os: macos-15-intel # not cross-compiled, so that it can be tested
             goarch: amd64
-            cc: "clang -arch x86_64"
             shell: bash
           - rid: osx-arm64
             os: macos-15
@@ -52,7 +51,6 @@ jobs:
         if: matrix.shell == 'bash'
         env:
           GOARCH: ${{ matrix.goarch }}
-          CC: ${{ matrix.cc }}
         run: bash build/build-native.sh
 
       - name: Build native engine (windows)
@@ -60,12 +58,13 @@ jobs:
         run: pwsh build/build-native.ps1
 
       - uses: actions/setup-dotnet@v4
-        if: startsWith(matrix.rid, 'linux')
         with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
+          dotnet-version: |
+            ${{ env.DOTNET_VERSION }}
+            10.0.x
 
       - name: Test
-        if: startsWith(matrix.rid, 'linux')
+        timeout-minutes: 10 # a deadlock between the runtimes would hang
         run: dotnet test tests/Nodora.Tests/Nodora.Tests.csproj
 
       - uses: actions/upload-artifact@v4

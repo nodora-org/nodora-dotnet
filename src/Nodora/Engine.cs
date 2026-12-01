@@ -1,62 +1,167 @@
 using System;
-using System.Text.Json;
 
 namespace NodoraEngine
 {
     /// <summary>
-    /// Bridges the raw P/Invoke surface and the public API: it invokes a native
-    /// function that returns a <c>{"data": ...}</c> / <c>{"error": ...}</c> JSON
-    /// envelope as an owned C string, frees that string, and unwraps the
-    /// envelope into the inner <c>data</c> value.
+    /// Compiles and evaluates rulesets, with the built-in functions and the custom
+    /// functions registered in it, which other engines do not see. Most
+    /// applications need a single engine.
     /// </summary>
-    internal static class Engine
+    /// <remarks>
+    /// The engine holds a native handle, which is released when it is disposed.
+    /// Engines are thread-safe.
+    /// </remarks>
+    public sealed class Engine : IDisposable
     {
-        internal static JsonElement Call(Func<IntPtr> invoke)
+        private readonly FunctionTable _functions = new FunctionTable();
+        private readonly NativeHandle _handle;
+
+        /// <summary>Creates an engine that has the built-in functions.</summary>
+        public Engine()
         {
-            IntPtr ptr = invoke();
-            if (ptr == IntPtr.Zero)
+            _handle = new NativeHandle(NativeMethods.NodoraNewEngine(), NativeMethods.NodoraDestroyEngine);
+        }
+
+        /// <summary>Compiles Nodora source.</summary>
+        /// <exception cref="NodoraException">The source fails to compile.</exception>
+        public Ruleset Compile(string source)
+        {
+            if (source == null)
             {
-                throw new NodoraException("engine returned a null response");
+                throw new ArgumentNullException(nameof(source));
             }
 
-            string json;
-            try
+            byte[] src = NativeMethods.ToCString(source);
+            using (_handle.Use(nameof(Engine), out long id))
             {
-                json = NativeMethods.PtrToStringUtf8(ptr);
+                return new Ruleset(Bridge.Call(() => NativeMethods.NodoraEngineCompile(id, src)));
             }
-            finally
+        }
+
+        /// <summary>
+        /// Builds a reusable evaluator for <paramref name="ruleset"/>, which must be
+        /// disposed when no longer needed. It calls the functions of this engine,
+        /// whichever engine compiled the ruleset.
+        /// </summary>
+        /// <exception cref="NodoraException">The ruleset is malformed.</exception>
+        public Evaluator CreateEvaluator(Ruleset ruleset)
+        {
+            if (ruleset == null)
             {
-                NativeMethods.NodoraFree(ptr);
+                throw new ArgumentNullException(nameof(ruleset));
             }
 
-            JsonDocument document;
-            try
+            byte[] json = NativeMethods.ToCString(ruleset.ToJson());
+            using (_handle.Use(nameof(Engine), out long id))
             {
-                document = JsonDocument.Parse(json);
+                return new Evaluator(
+                    _functions,
+                    Bridge.CallForHandle(() => NativeMethods.NodoraEngineNewEvaluator(id, json)));
             }
-            catch (JsonException e)
+        }
+
+        /// <summary>
+        /// Registers a custom function that rulesets can call. Register functions
+        /// before compiling the rulesets that use them.
+        /// </summary>
+        /// <param name="spec">The function's name and signature.</param>
+        /// <param name="function">
+        /// The implementation. It is called on the thread that evaluates the rule,
+        /// possibly on several threads at once. The result is serialized to JSON and
+        /// is not checked against the declared type; return <see cref="Undefined"/>
+        /// for <c>undefined</c>.
+        /// </param>
+        /// <returns>This engine.</returns>
+        /// <exception cref="NodoraException">
+        /// The engine already has a function of that name, including a built-in one.
+        /// </exception>
+        public Engine Register(FunctionSpec spec, Func<FunctionArguments, object> function)
+        {
+            if (spec == null)
             {
-                throw new NodoraException("malformed response from engine: " + e.Message, e);
+                throw new ArgumentNullException(nameof(spec));
+            }
+            if (function == null)
+            {
+                throw new ArgumentNullException(nameof(function));
             }
 
-            using (document)
+            byte[] json = NativeMethods.ToCString(spec.ToJson());
+            using (_handle.Use(nameof(Engine), out long id))
             {
-                JsonElement root = document.RootElement;
-
-                if (root.TryGetProperty("error", out JsonElement error) &&
-                    error.ValueKind == JsonValueKind.String)
+                long functionId = _functions.Add(function);
+                try
                 {
-                    throw new NodoraException(error.GetString());
+                    Bridge.Call(() => NativeMethods.NodoraEngineRegisterFunction(
+                        id, json, functionId, FunctionTable.Callback));
                 }
-
-                if (root.TryGetProperty("data", out JsonElement data))
+                catch
                 {
-                    // Clone so the value outlives the JsonDocument we dispose here.
-                    return data.Clone();
+                    _functions.Remove(functionId);
+                    throw;
                 }
-
-                throw new NodoraException("malformed response from engine: missing `data` field");
             }
+            return this;
+        }
+
+        /// <summary>
+        /// Registers a custom function whose signature is that of
+        /// <paramref name="function"/>. Parameters of a nullable value type, such as
+        /// <c>int?</c>, are optional.
+        /// </summary>
+        /// <param name="ns">The namespace, or an empty string for none.</param>
+        /// <param name="name">The name.</param>
+        /// <param name="function">The implementation.</param>
+        /// <returns>This engine.</returns>
+        /// <exception cref="ArgumentException"><paramref name="function"/> is asynchronous.</exception>
+        /// <exception cref="NodoraException">
+        /// The engine already has a function of that name, including a built-in one.
+        /// </exception>
+        public Engine Register<TResult>(string ns, string name, Func<TResult> function)
+        {
+            return Register(FunctionSpec.Of(ns, name, function), args => function());
+        }
+
+        /// <inheritdoc cref="Register{TResult}(string, string, Func{TResult})"/>
+        public Engine Register<T1, TResult>(string ns, string name, Func<T1, TResult> function)
+        {
+            return Register(FunctionSpec.Of(ns, name, function), args => function(args.GetOrDefault<T1>(0)));
+        }
+
+        /// <inheritdoc cref="Register{TResult}(string, string, Func{TResult})"/>
+        public Engine Register<T1, T2, TResult>(string ns, string name, Func<T1, T2, TResult> function)
+        {
+            return Register(
+                FunctionSpec.Of(ns, name, function),
+                args => function(args.GetOrDefault<T1>(0), args.GetOrDefault<T2>(1)));
+        }
+
+        /// <inheritdoc cref="Register{TResult}(string, string, Func{TResult})"/>
+        public Engine Register<T1, T2, T3, TResult>(string ns, string name, Func<T1, T2, T3, TResult> function)
+        {
+            return Register(
+                FunctionSpec.Of(ns, name, function),
+                args => function(
+                    args.GetOrDefault<T1>(0), args.GetOrDefault<T2>(1), args.GetOrDefault<T3>(2)));
+        }
+
+        /// <inheritdoc cref="Register{TResult}(string, string, Func{TResult})"/>
+        public Engine Register<T1, T2, T3, T4, TResult>(
+            string ns, string name, Func<T1, T2, T3, T4, TResult> function)
+        {
+            return Register(
+                FunctionSpec.Of(ns, name, function),
+                args => function(
+                    args.GetOrDefault<T1>(0), args.GetOrDefault<T2>(1),
+                    args.GetOrDefault<T3>(2), args.GetOrDefault<T4>(3)));
+        }
+
+        /// <summary>
+        /// Releases the native handle. Evaluators created by this engine keep working.
+        /// </summary>
+        public void Dispose()
+        {
+            _handle.Dispose();
         }
     }
 }

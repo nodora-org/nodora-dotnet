@@ -25,11 +25,23 @@ namespace NodoraEngine
         // .NET without relying on UnmanagedType.LPUTF8Str (unavailable on
         // netstandard2.0).
 
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern IntPtr NodoraCompile(byte[] src);
+        // Handles are `long long` in C: 64 bits on every platform, so not IntPtr.
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern IntPtr NodoraNewEvaluator(byte[] rulesetJson);
+        internal static extern long NodoraNewEngine();
+
+        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void NodoraDestroyEngine(long engine);
+
+        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr NodoraEngineRegisterFunction(
+            long engine, byte[] specJson, long functionId, HostFunction callback);
+
+        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr NodoraEngineCompile(long engine, byte[] src);
+
+        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr NodoraEngineNewEvaluator(long engine, byte[] rulesetJson);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern IntPtr NodoraEvaluate(long id, byte[] ruleName, byte[] inputJson);
@@ -40,10 +52,27 @@ namespace NodoraEngine
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern void NodoraFree(IntPtr p);
 
+        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr NodoraAlloc(long size);
+
+        /// <summary>
+        /// Invokes the function registered under <paramref name="functionId"/>.
+        /// <paramref name="args"/> is a JSON array owned by the engine; the result
+        /// is an envelope allocated with <see cref="NodoraAlloc"/>, which the
+        /// engine frees.
+        /// </summary>
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        internal delegate IntPtr HostFunction(long functionId, IntPtr args);
+
         /// <summary>Encodes a managed string as a null-terminated UTF-8 buffer.</summary>
         internal static byte[] ToCString(string value)
         {
-            value = value ?? string.Empty;
+            if (value.IndexOf('\0') >= 0)
+            {
+                // The engine would silently see a truncated string.
+                throw new NodoraException("invalid argument: contains a NUL character");
+            }
+
             int byteCount = Encoding.UTF8.GetByteCount(value);
             var buffer = new byte[byteCount + 1];
             Encoding.UTF8.GetBytes(value, 0, value.Length, buffer, 0);

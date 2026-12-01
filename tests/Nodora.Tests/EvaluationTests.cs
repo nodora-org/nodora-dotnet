@@ -9,13 +9,14 @@ namespace NodoraEngine.Tests
         [Fact]
         public void CompilesAndEvaluatesABasicRule()
         {
-            var ruleset = Nodora.Compile(@"
+            using var engine = new Engine();
+            var ruleset = engine.Compile(@"
                 rule AdultCheck {
                     out is_adult = input.age >= 18
                 }
             ");
 
-            using var evaluator = ruleset.CreateEvaluator();
+            using var evaluator = engine.CreateEvaluator(ruleset);
 
             var adult = evaluator.Evaluate("AdultCheck", new { age = 21 });
             Assert.True(adult.Outputs["is_adult"].GetBoolean());
@@ -27,12 +28,13 @@ namespace NodoraEngine.Tests
         [Fact]
         public void ReusesOneEvaluatorAcrossInputs()
         {
-            var ruleset = Nodora.Compile(@"
+            using var engine = new Engine();
+            var ruleset = engine.Compile(@"
                 rule Total {
                     out doubled = input.n * 2
                 }
             ");
-            using var evaluator = ruleset.CreateEvaluator();
+            using var evaluator = engine.CreateEvaluator(ruleset);
 
             for (int n = 0; n < 5; n++)
             {
@@ -44,14 +46,15 @@ namespace NodoraEngine.Tests
         [Fact]
         public void EmitsSignals()
         {
-            var ruleset = Nodora.Compile(@"
+            using var engine = new Engine();
+            var ruleset = engine.Compile(@"
                 signal Greet(name)
                 rule Hello {
                     emit Greet(input.name)
                 }
             ");
 
-            using var evaluator = ruleset.CreateEvaluator();
+            using var evaluator = engine.CreateEvaluator(ruleset);
             var result = evaluator.Evaluate("Hello", new { name = "world" });
 
             Assert.Single(result.EmittedSignals);
@@ -62,13 +65,14 @@ namespace NodoraEngine.Tests
         [Fact]
         public void NoSignalWhenConditionFalse()
         {
-            var ruleset = Nodora.Compile(@"
+            using var engine = new Engine();
+            var ruleset = engine.Compile(@"
                 signal Alarm(level)
                 rule Guard {
                     emit Alarm(""hot"") when input.hot
                 }
             ");
-            using var evaluator = ruleset.CreateEvaluator();
+            using var evaluator = engine.CreateEvaluator(ruleset);
 
             var quiet = evaluator.Evaluate("Guard", new { hot = false });
             Assert.Empty(quiet.EmittedSignals);
@@ -80,17 +84,19 @@ namespace NodoraEngine.Tests
         [Fact]
         public void CompileErrorIsReported()
         {
-            Assert.Throws<NodoraException>(() => Nodora.Compile("rule Broken { out x = }"));
+            using var engine = new Engine();
+            Assert.Throws<NodoraException>(() => engine.Compile("rule Broken { out x = }"));
         }
 
         [Fact]
         public void RoundtripsRulesetJson()
         {
-            var ruleset = Nodora.Compile("rule R { out v = 1 + 2 }");
+            using var engine = new Engine();
+            var ruleset = engine.Compile("rule R { out v = 1 + 2 }");
             string json = ruleset.ToJson();
 
-            var reloaded = Nodora.FromJson(json);
-            using var evaluator = reloaded.CreateEvaluator();
+            var reloaded = Ruleset.FromJson(json);
+            using var evaluator = engine.CreateEvaluator(reloaded);
             var result = evaluator.Evaluate("R", new { });
             Assert.Equal(3, result.Outputs["v"].GetInt32());
         }

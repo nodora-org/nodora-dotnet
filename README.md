@@ -8,23 +8,21 @@
 dotnet add package Nodora
 ```
 
-The package targets `netstandard2.0`, so it works on .NET Framework 4.6.1+,
-.NET Core, and .NET 5/6/7/8+.
+The package targets `netstandard2.0`, and every release is tested on .NET 8 and
+.NET 10.
 
 ### Prebuilt runtimes
 
 The native engine ships inside the package under `runtimes/<rid>/native` and is
 loaded automatically at run time. Prebuilt for:
 
-| RID           |     |
-| ------------- | --- |
-| `linux-x64`   | ✅  |
-| `linux-arm64` | ✅  |
-| `osx-x64`     | ✅  |
-| `osx-arm64`   | ✅  |
-| `win-x64`     | ✅  |
+- `linux-x64`
+- `linux-arm64`
+- `osx-x64`
+- `osx-arm64`
+- `win-x64`
 
-Other platforms build from source (needs Go 1.24+ with cgo) — see
+Other platforms build from source (needs Go 1.24+ with cgo), see
 [Development](#development).
 
 ## Usage
@@ -32,13 +30,15 @@ Other platforms build from source (needs Go 1.24+ with cgo) — see
 ```csharp
 using NodoraEngine;
 
-var ruleset = Nodora.Compile(@"
+using var engine = new Engine();
+
+var ruleset = engine.Compile(@"
     rule AdultCheck {
         out is_adult = input.age >= 18
     }
 ");
 
-using var evaluator = ruleset.CreateEvaluator();
+using var evaluator = engine.CreateEvaluator(ruleset);
 var result = evaluator.Evaluate("AdultCheck", new { age = 21 });
 
 Console.WriteLine(result.Outputs["is_adult"].GetBoolean()); // True
@@ -83,26 +83,89 @@ A precompiled ruleset (e.g. the output of `nodora compile`) can be loaded
 without recompiling the source:
 
 ```csharp
-var ruleset = Nodora.FromJson(rulesetJson);
+var ruleset = Ruleset.FromJson(rulesetJson);
 ```
 
-The evaluator owns a native handle — dispose it (a `using` statement is the
-easiest way) when you are done. A single evaluator can be reused across many
-inputs.
+Engines and evaluators own native handles, so dispose them when you are done (a
+`using` statement is the easiest way). Both are thread-safe and meant to be
+reused: most applications need a single engine, and one evaluator per ruleset.
+Evaluators keep working after their engine is disposed.
+
+### Custom functions
+
+Rules can call functions implemented in .NET. The signature is inferred from the
+delegate, and the compiler checks calls against it:
+
+```csharp
+engine.Register("risk", "score", (double amount, int? age) =>
+    age < 25 ? amount / 50 : amount / 100);
+
+var ruleset = engine.Compile(@"
+    rule Review {
+        out flagged = risk::score(input.amount, input.age) > 10
+    }
+");
+```
+
+Register functions before compiling the rulesets that use them. Parameters of a
+nullable value type (`int?`) are optional. If any other argument is undefined, the
+function is not called and the result is undefined.
+
+For more control over the signature, such as optional strings, union types or more
+than four parameters, describe it with a `FunctionSpec`:
+
+```csharp
+engine.Register(
+    new FunctionSpec("risk", "label")
+    {
+        Parameters =
+        {
+            new FunctionParameter("id", NodoraType.AnyOf(NodoraType.String, NodoraType.Number)),
+            new FunctionParameter("country", NodoraType.String) { IsOptional = true },
+        },
+        ReturnType = NodoraType.String,
+    },
+    args => $"{args[0]}-{args.GetOrDefault<string>(1) ?? "??"}");
+```
+
+Arguments and results are converted with `System.Text.Json`. Return
+`Undefined.Value` for a result that is undefined rather than `null`. If the function
+throws, the evaluation fails with a `NodoraException` that has the exception as its
+`InnerException`.
+
+Arguments and results cross the native boundary as JSON on every call, so the cost
+grows with their size. Pass only the fields the function needs rather than large
+objects or arrays.
+
+Functions are called on the thread that evaluates the rule, possibly on several
+threads at once, so keep them fast and thread-safe. Asynchronous functions are not
+supported. Functions are never called while compiling.
+
+Functions belong to the engine they are registered in, and are provided by the
+engine a ruleset is evaluated with. To test a ruleset, evaluate it with an engine
+that has fakes:
+
+```csharp
+using var fakes = new Engine().Register("risk", "score", (double amount, int? age) => 42);
+using var evaluator = fakes.CreateEvaluator(ruleset);
+```
 
 ## API
 
-| Member                                         | Purpose                                    |
-| ---------------------------------------------- | ------------------------------------------ |
-| `Nodora.Compile(source)`                       | Compile Nodora source to a ruleset.        |
-| `Nodora.FromJson(json)`                        | Load a precompiled ruleset.                |
-| `Ruleset.ToJson()`                             | Serialize the ruleset back to JSON.        |
-| `Ruleset.CreateEvaluator()`                    | Build a reusable evaluator.                |
-| `Evaluator.Evaluate(rule, input)`              | Run a rule against any serializable input. |
-| `Evaluator.EvaluateJson(rule, json)`           | Run a rule against a raw JSON input.       |
-| `EvaluationResult { Outputs, EmittedSignals }` | Named outputs and emitted signals.         |
-| `SignalDispatcher`                             | Route emitted signals to named listeners.  |
-| `NodoraException`                              | Thrown on compile/evaluation errors.       |
+| Member                                            | Purpose                                    |
+| ------------------------------------------------- | ------------------------------------------ |
+| `Engine.Compile(source)`                          | Compile Nodora source to a ruleset.        |
+| `Engine.CreateEvaluator(ruleset)`                 | Build a reusable evaluator.                |
+| `Engine.Register(...)`                            | Register a custom function.                |
+| `FunctionSpec`, `FunctionParameter`, `NodoraType` | Describe a custom function.                |
+| `FunctionArguments`, `Undefined`                  | Implement a custom function.               |
+| `Ruleset.FromJson(json)`                          | Load a precompiled ruleset.                |
+| `Ruleset.ToJson()`                                | Serialize the ruleset back to JSON.        |
+| `Evaluator.Evaluate(rule, input)`                 | Run a rule against any serializable input. |
+| `Evaluator.EvaluateJson(rule, json)`              | Run a rule against a raw JSON input.       |
+| `EvaluationResult { Outputs, EmittedSignals }`    | Named outputs and emitted signals.         |
+| `SignalDispatcher`                                | Route emitted signals to named listeners.  |
+| `NodoraException`                                 | Thrown on compile/evaluation errors.       |
 
 ## Development
 

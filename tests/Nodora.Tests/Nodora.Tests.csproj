@@ -1,7 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <!-- The garbage collection tests are sensitive to load -->
+    <TestTfmsInParallel>false</TestTfmsInParallel>
     <RollForward>Major</RollForward>
     <LangVersion>latest</LangVersion>
     <IsPackable>false</IsPackable>
