@@ -7,7 +7,7 @@
 # engine it wraps. Override the pin with the NODORA_VERSION env var.
 #
 # Requires Go 1.24+ with cgo enabled (a working C toolchain, e.g. the MinGW-w64
-# gcc that ships with TDM-GCC or MSYS2 on Windows).
+# gcc that ships with TDM-GCC or MSYS2 on Windows, with its objcopy).
 $ErrorActionPreference = "Stop"
 
 $nodoraVersion = if ($env:NODORA_VERSION) { $env:NODORA_VERSION } else { "v0.4.0" }
@@ -45,9 +45,39 @@ try {
     & go get "nodora.org/nodora/bridge@$nodoraVersion" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "go get failed" }
     $env:CGO_ENABLED = "1"
-    & go build -buildmode=c-shared `
-        -o (Join-Path $outDir $libname) nodora.org/nodora/bridge
-    if ($LASTEXITCODE -ne 0) { throw "go build failed" }
+    if ($goos -ne "windows") {
+        & go build -buildmode=c-shared `
+            -o (Join-Path $outDir $libname) nodora.org/nodora/bridge
+        if ($LASTEXITCODE -ne 0) { throw "go build failed" }
+    }
+    else {
+        # On Windows the engine is wrapped by native/windows.c, see there for
+        # why. Its functions are renamed so that the wrappers can take their names.
+        & go build -buildmode=c-archive -o libnodora.a nodora.org/nodora/bridge
+        if ($LASTEXITCODE -ne 0) { throw "go build failed" }
+
+        $functions = "NodoraNewEngine", "NodoraDestroyEngine", "NodoraEngineRegisterFunction",
+            "NodoraEngineCompile", "NodoraEngineNewEvaluator", "NodoraEvaluate",
+            "NodoraDestroyEvaluator", "NodoraAlloc", "NodoraFree"
+        $renames = $functions | ForEach-Object { "--redefine-sym"; "$_=go_$_" }
+        $objcopy = if ($env:OBJCOPY) { $env:OBJCOPY } else { "objcopy" }
+        & $objcopy @renames libnodora.a
+        if ($LASTEXITCODE -ne 0) { throw "objcopy failed" }
+
+        # Export the wrappers only.
+        Set-Content exports.def (@("EXPORTS") + $functions)
+
+        # CC may hold a command with arguments
+        $cc = -split (& go env CC).Trim()
+        $ccArgs = @($cc | Select-Object -Skip 1) + @(
+            "-O2", "-Wall", "-Werror", "-shared", "-static",
+            "-o", (Join-Path $outDir $libname),
+            (Join-Path $rootDir "native/windows.c"), "exports.def", "libnodora.a",
+            "-Wl,--start-group", "-lmingwex", "-lmingw32", "-Wl,--end-group",
+            "-lwinmm", "-lws2_32", "-lntdll", "-ladvapi32", "-luserenv", "-lbcrypt")
+        & $cc[0] @ccArgs
+        if ($LASTEXITCODE -ne 0) { throw "linking failed" }
+    }
 }
 finally {
     Pop-Location

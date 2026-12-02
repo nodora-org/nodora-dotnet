@@ -25,7 +25,7 @@ case "$goarch" in
 esac
 
 case "$goos" in
-  windows) rid="win-$rid_arch";  libname="nodora_native.dll" ;;
+  windows) exec pwsh "$script_dir/build-native.ps1" ;;
   linux)   rid="linux-$rid_arch"; libname="libnodora_native.so" ;;
   darwin)  rid="osx-$rid_arch";  libname="libnodora_native.dylib" ;;
   *) echo "unsupported GOOS: $goos" >&2; exit 1 ;;
@@ -51,7 +51,7 @@ trap 'rm -rf "$work"' EXIT
     exit
   fi
 
-  # On Linux the engine is wrapped by native/linux_signals.c, see there for why.
+  # On Linux the engine is wrapped by native/linux.c, see there for why.
   # Its functions are renamed so that the wrappers can take their names.
   CGO_ENABLED=1 go build -buildmode=c-archive \
     -o libnodora.a nodora.org/nodora/bridge
@@ -70,7 +70,7 @@ trap 'rm -rf "$work"' EXIT
 
   # CC may hold a command with arguments
   $(go env CC) -O2 -Wall -Werror -fPIC -shared \
-    -o "$out_dir/$libname" "$root_dir/native/linux_signals.c" libnodora.a \
+    -o "$out_dir/$libname" "$root_dir/native/linux.c" libnodora.a \
     -Wl,--version-script=exports.map -Wl,-Bsymbolic -Wl,-z,nodelete \
     -Wl,-z,relro -Wl,-z,defs -Wl,--strip-debug -lpthread -lresolv
 )

@@ -6,7 +6,8 @@ using Xunit;
 
 namespace NodoraEngine.Tests
 {
-    // Without native/linux_signals.c these crash the test process on Linux.
+    // Without native/linux.c and native/windows.c these crash the test process, on
+    // Linux and on Windows with .NET 9+.
     public class GarbageCollectionTests
     {
         private const int Workers = 16;
