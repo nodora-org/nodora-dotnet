@@ -10,7 +10,7 @@
 # gcc that ships with TDM-GCC or MSYS2 on Windows, with its objcopy).
 $ErrorActionPreference = "Stop"
 
-$nodoraVersion = if ($env:NODORA_VERSION) { $env:NODORA_VERSION } else { "v0.4.0" }
+$nodoraVersion = if ($env:NODORA_VERSION) { $env:NODORA_VERSION } else { "v0.4.1" }
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $rootDir = Resolve-Path (Join-Path $scriptDir "..")
