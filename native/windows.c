@@ -21,12 +21,13 @@ long long go_NodoraNewEngine(void);
 void go_NodoraDestroyEngine(long long engine);
 char *go_NodoraEngineRegisterFunction(long long engine, char *spec_json, long long fn_id, host_fn cb);
 char *go_NodoraEngineCompile(long long engine, char *src);
+char *go_NodoraEngineCompileWithSchemas(long long engine, char *src, char *schemas_json);
 char *go_NodoraEngineNewEvaluator(long long engine, char *ruleset_json);
 char *go_NodoraEvaluate(long long id, char *rule, char *input_json);
 void go_NodoraDestroyEvaluator(long long id);
 
 // A call into the engine
-enum op { NEW_ENGINE, DESTROY_ENGINE, REGISTER, COMPILE, NEW_EVALUATOR, EVALUATE, DESTROY_EVALUATOR };
+enum op { NEW_ENGINE, DESTROY_ENGINE, REGISTER, COMPILE, COMPILE_WITH_SCHEMAS, NEW_EVALUATOR, EVALUATE, DESTROY_EVALUATOR };
 
 struct call {
 	enum op op;
@@ -44,6 +45,7 @@ static void execute(struct call *c) {
 	case DESTROY_ENGINE: go_NodoraDestroyEngine(c->id); break;
 	case REGISTER: c->result = go_NodoraEngineRegisterFunction(c->id, c->a, c->fn_id, call_host); break;
 	case COMPILE: c->result = go_NodoraEngineCompile(c->id, c->a); break;
+	case COMPILE_WITH_SCHEMAS: c->result = go_NodoraEngineCompileWithSchemas(c->id, c->a, c->b); break;
 	case NEW_EVALUATOR: c->result = go_NodoraEngineNewEvaluator(c->id, c->a); break;
 	case EVALUATE: c->result = go_NodoraEvaluate(c->id, c->a, c->b); break;
 	case DESTROY_EVALUATOR: go_NodoraDestroyEvaluator(c->id); break;
@@ -241,6 +243,12 @@ char *NodoraEngineRegisterFunction(long long engine, char *spec_json, long long 
 
 char *NodoraEngineCompile(long long engine, char *src) {
 	struct call c = {.op = COMPILE, .id = engine, .a = src};
+	run(&c);
+	return c.result;
+}
+
+char *NodoraEngineCompileWithSchemas(long long engine, char *src, char *schemas_json) {
+	struct call c = {.op = COMPILE_WITH_SCHEMAS, .id = engine, .a = src, .b = schemas_json};
 	run(&c);
 	return c.result;
 }

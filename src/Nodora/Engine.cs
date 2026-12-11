@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Text.Json;
 
 namespace NodoraEngine
 {
@@ -26,16 +28,54 @@ namespace NodoraEngine
         /// <exception cref="NodoraException">The source fails to compile.</exception>
         public Ruleset Compile(string source)
         {
+            return Compile(source, null);
+        }
+
+        /// <summary>
+        /// Compiles Nodora source with the schemas its rules declare their input with
+        /// (<c>rule R for Applicant { ... }</c>).
+        /// </summary>
+        /// <example>
+        /// <code>
+        /// var schemas = new Dictionary&lt;string, string&gt; { ["app.schema"] = "Applicant { age: number }" };
+        /// var ruleset = engine.Compile("rule R for Applicant { out ok = input.age >= 18 }", schemas);
+        /// </code>
+        /// </example>
+        /// <param name="source">The Nodora source.</param>
+        /// <param name="schemas">
+        /// Schema sources by name, which appears in error messages. May be
+        /// <c>null</c> or empty.
+        /// </param>
+        /// <exception cref="ArgumentException">A schema source is <c>null</c>.</exception>
+        /// <exception cref="NodoraException">The source or a schema fails to compile.</exception>
+        public Ruleset Compile(string source, IReadOnlyDictionary<string, string> schemas)
+        {
             if (source == null)
             {
                 throw new ArgumentNullException(nameof(source));
             }
 
             byte[] src = NativeMethods.ToCString(source);
+            byte[] schemasJson = schemas == null || schemas.Count == 0
+                ? null
+                : NativeMethods.ToCString(SchemasJson(schemas));
             using (_handle.Use(nameof(Engine), out long id))
             {
-                return new Ruleset(Bridge.Call(() => NativeMethods.NodoraEngineCompile(id, src)));
+                return new Ruleset(Bridge.Call(
+                    () => NativeMethods.NodoraEngineCompileWithSchemas(id, src, schemasJson)));
             }
+        }
+
+        private static string SchemasJson(IReadOnlyDictionary<string, string> schemas)
+        {
+            foreach (KeyValuePair<string, string> schema in schemas)
+            {
+                if (schema.Value == null)
+                {
+                    throw new ArgumentException($"schema \"{schema.Key}\" is null", nameof(schemas));
+                }
+            }
+            return JsonSerializer.Serialize(schemas);
         }
 
         /// <summary>

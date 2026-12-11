@@ -41,6 +41,9 @@ namespace NodoraEngine
         internal static extern IntPtr NodoraEngineCompile(long engine, byte[] src);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr NodoraEngineCompileWithSchemas(long engine, byte[] src, byte[] schemasJson);
+
+        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern IntPtr NodoraEngineNewEvaluator(long engine, byte[] rulesetJson);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]

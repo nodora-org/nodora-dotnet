@@ -91,6 +91,26 @@ Engines and evaluators own native handles, so dispose them when you are done (a
 reused: most applications need a single engine, and one evaluator per ruleset.
 Evaluators keep working after their engine is disposed.
 
+### Input schemas
+
+A rule can declare the shape of its input with a schema (`rule R for T`). Pass
+the schema sources to `Compile`, keyed by a name that appears in error messages:
+
+```csharp
+var ruleset = engine.Compile(@"
+    rule AdultCheck for Applicant {
+        out is_adult = input.age >= 18
+    }
+", new Dictionary<string, string>
+{
+    ["app.schema"] = "Applicant { age: number, name: string }",
+});
+```
+
+A rule that reads a field the schema does not declare fails to compile, and
+`Evaluate` throws a `NodoraException` when a required field is missing or has
+the wrong type. Extra fields in the input are allowed.
+
 ### Custom functions
 
 Rules can call functions implemented in .NET. The signature is inferred from the
@@ -155,6 +175,7 @@ using var evaluator = fakes.CreateEvaluator(ruleset);
 | Member                                            | Purpose                                    |
 | ------------------------------------------------- | ------------------------------------------ |
 | `Engine.Compile(source)`                          | Compile Nodora source to a ruleset.        |
+| `Engine.Compile(source, schemas)`                 | Compile with input schemas.                |
 | `Engine.CreateEvaluator(ruleset)`                 | Build a reusable evaluator.                |
 | `Engine.Register(...)`                            | Register a custom function.                |
 | `FunctionSpec`, `FunctionParameter`, `NodoraType` | Describe a custom function.                |

@@ -5,7 +5,7 @@ namespace NodoraEngine
 {
     /// <summary>
     /// A compiled Nodora ruleset. Holds the optimized intermediate
-    /// representation (NIR) produced by <see cref="Engine.Compile"/>, and is
+    /// representation (NIR) produced by <see cref="O:NodoraEngine.Engine.Compile"/>, and is
     /// evaluated with <see cref="Engine.CreateEvaluator"/>.
     /// </summary>
     /// <remarks>

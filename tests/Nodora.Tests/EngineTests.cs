@@ -298,6 +298,58 @@ namespace NodoraEngine.Tests
             Assert.Throws<NodoraException>(() => engine.Compile("rule R { out r = 1 }\0 garbage"));
         }
 
+        private static readonly Dictionary<string, string> Schemas = new Dictionary<string, string>
+        {
+            ["test.schema"] = "T { x: number, u: U }\nU { y: string }",
+        };
+
+        [Fact]
+        public void CompilesWithSchemas()
+        {
+            using var engine = new Engine();
+            Ruleset ruleset = engine.Compile("rule R for T { out r = input.u.y }", Schemas);
+            using var evaluator = engine.CreateEvaluator(Ruleset.FromJson(ruleset.ToJson()));
+
+            var result = evaluator.Evaluate("R", new { x = 1, u = new { y = "ok" } });
+            Assert.Equal("ok", result.Outputs["r"].GetString());
+
+            var e = Assert.Throws<NodoraException>(() => evaluator.Evaluate("R", new { x = "1" }));
+            Assert.Equal(
+                "input does not match schema T:\n"
+                + "  input.u: missing required field\n"
+                + "  input.x: expected number, got string",
+                e.Message);
+        }
+
+        [Fact]
+        public void SchemaErrors()
+        {
+            using var engine = new Engine();
+            const string typed = "rule R for T { out r = input.x }";
+            foreach (var none in new[] { null, new Dictionary<string, string>() })
+            {
+                var noSchema = Assert.Throws<NodoraException>(() => engine.Compile(typed, none));
+                Assert.Contains("no schema was provided", noSchema.Message);
+            }
+
+            var e = Assert.Throws<NodoraException>(
+                () => engine.Compile("rule R for T { out r = input.z }", Schemas));
+            Assert.Contains("unknown property 'z' on 'input' (T)", e.Message);
+
+            var bad = new Dictionary<string, string>
+            {
+                ["b.schema"] = "B { x: Missing }",
+                ["a.schema"] = "A {\n  x: Missing\n}",
+            };
+            e = Assert.Throws<NodoraException>(() => engine.Compile(typed, bad));
+            Assert.Equal(
+                "b.schema:1:8: unknown type \"Missing\"\na.schema:2:6: unknown type \"Missing\"",
+                e.Message);
+
+            Assert.Throws<ArgumentException>(
+                () => engine.Compile(typed, new Dictionary<string, string> { ["a.schema"] = null }));
+        }
+
         [Fact]
         public void DisposedObjectsCannotBeUsed()
         {

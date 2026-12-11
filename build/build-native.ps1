@@ -10,7 +10,7 @@
 # gcc that ships with TDM-GCC or MSYS2 on Windows, with its objcopy).
 $ErrorActionPreference = "Stop"
 
-$nodoraVersion = if ($env:NODORA_VERSION) { $env:NODORA_VERSION } else { "v0.4.2" }
+$nodoraVersion = if ($env:NODORA_VERSION) { $env:NODORA_VERSION } else { "v0.6.1" }
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $rootDir = Resolve-Path (Join-Path $scriptDir "..")
@@ -57,7 +57,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "go build failed" }
 
         $functions = "NodoraNewEngine", "NodoraDestroyEngine", "NodoraEngineRegisterFunction",
-            "NodoraEngineCompile", "NodoraEngineNewEvaluator", "NodoraEvaluate",
+            "NodoraEngineCompile", "NodoraEngineCompileWithSchemas", "NodoraEngineNewEvaluator", "NodoraEvaluate",
             "NodoraDestroyEvaluator", "NodoraAlloc", "NodoraFree"
         $renames = $functions | ForEach-Object { "--redefine-sym"; "$_=go_$_" }
         $objcopy = if ($env:OBJCOPY) { $env:OBJCOPY } else { "objcopy" }

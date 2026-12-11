@@ -29,6 +29,7 @@ long long go_NodoraNewEngine(void);
 void go_NodoraDestroyEngine(long long engine);
 char *go_NodoraEngineRegisterFunction(long long engine, char *spec_json, long long fn_id, host_fn cb);
 char *go_NodoraEngineCompile(long long engine, char *src);
+char *go_NodoraEngineCompileWithSchemas(long long engine, char *src, char *schemas_json);
 char *go_NodoraEngineNewEvaluator(long long engine, char *ruleset_json);
 char *go_NodoraEvaluate(long long id, char *rule, char *input_json);
 void go_NodoraDestroyEvaluator(long long id);
@@ -142,6 +143,13 @@ EXPORT char *NodoraEngineRegisterFunction(long long engine, char *spec_json, lon
 EXPORT char *NodoraEngineCompile(long long engine, char *src) {
 	sigset_t old = enter_go();
 	char *result = go_NodoraEngineCompile(engine, src);
+	leave_go(&old);
+	return result;
+}
+
+EXPORT char *NodoraEngineCompileWithSchemas(long long engine, char *src, char *schemas_json) {
+	sigset_t old = enter_go();
+	char *result = go_NodoraEngineCompileWithSchemas(engine, src, schemas_json);
 	leave_go(&old);
 	return result;
 }
