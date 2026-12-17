@@ -33,7 +33,7 @@ jobs:
             goarch: amd64
             shell: bash
           - rid: osx-arm64
-            os: macos-15
+            os: macos-26
             goarch: arm64
             shell: bash
           - rid: win-x64
@@ -51,6 +51,7 @@ jobs:
         if: matrix.shell == 'bash'
         env:
           GOARCH: ${{ matrix.goarch }}
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: bash build/build-native.sh
 
       - name: Build native engine (windows)
